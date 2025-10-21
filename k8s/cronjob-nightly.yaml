@@ -1,0 +1,27 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rag-monitor-nightly
+  namespace: rag-monitor
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: rag-monitor-sa
+          containers:
+            - name: rag-monitor
+              image: ghcr.io/<OWNER>/<REPO>:latest
+              command: ["python", "nightly_rag_report.py"]
+              envFrom:
+                - secretRef:
+                    name: rag-monitor-secret
+              volumeMounts:
+                - name: data-volume
+                  mountPath: /app/data
+          volumes:
+            - name: data-volume
+              persistentVolumeClaim:
+                claimName: rag-monitor-pvc
+          restartPolicy: OnFailure

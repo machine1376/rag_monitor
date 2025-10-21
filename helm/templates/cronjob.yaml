@@ -1,0 +1,31 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "rag-monitor.fullname" . }}-nightly
+  namespace: {{ .Values.namespace }}
+spec:
+  schedule: {{ .Values.schedule | quote }}
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          serviceAccountName: {{ include "rag-monitor.serviceAccountName" . }}
+          containers:
+            - name: rag-monitor
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["python", "nightly_rag_report.py"]
+              env:
+                - name: SLACK_BOT_TOKEN
+                  value: {{ .Values.secrets.SLACK_BOT_TOKEN | quote }}
+                - name: WANDB_API_KEY
+                  value: {{ .Values.secrets.WANDB_API_KEY | quote }}
+                - name: OPENAI_API_KEY
+                  value: {{ .Values.secrets.OPENAI_API_KEY | quote }}
+                - name: ANOMALY_THRESHOLD
+                  value: {{ .Values.config.ANOMALY_THRESHOLD | quote }}
+                - name: SLACK_CHANNEL
+                  value: {{ .Values.config.SLACK_CHANNEL | quote }}
+              resources:
+                {{- toYaml .Values.resources | nindent 16 }}
+          restartPolicy: OnFailure

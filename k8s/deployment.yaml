@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-monitor-ui
+  namespace: rag-monitor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rag-monitor-ui
+  template:
+    metadata:
+      labels:
+        app: rag-monitor-ui
+    spec:
+      serviceAccountName: rag-monitor-sa
+      containers:
+        - name: streamlit
+          image: ghcr.io/<OWNER>/<REPO>:latest
+          command: ["streamlit", "run", "dashboard.py", "--server.port", "8501", "--server.headless", "true"]
+          ports:
+            - containerPort: 8501
+          envFrom:
+            - secretRef:
+                name: rag-monitor-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-monitor-ui-svc
+  namespace: rag-monitor
+spec:
+  selector:
+    app: rag-monitor-ui
+  ports:
+    - port: 80
+      targetPort: 8501
+  type: ClusterIP

@@ -1,0 +1,4 @@
+chart-dirs:
+  - helm
+validate-maintainers: true
+lint-conf: .ct-lint.yaml

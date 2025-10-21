@@ -1,0 +1,38 @@
+namespace: rag-monitor
+
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+image:
+  repository: ghcr.io/<OWNER>/<REPO>
+  tag: latest
+  pullPolicy: IfNotPresent
+
+schedule: "0 3 * * *"
+
+resources:
+  requests:
+    cpu: "250m"
+    memory: "512Mi"
+  limits:
+    cpu: "1"
+    memory: "1Gi"
+
+secrets:
+  SLACK_BOT_TOKEN: "<YOUR_SLACK_BOT_TOKEN>"
+  WANDB_API_KEY: "<YOUR_WANDB_API_KEY>"
+  OPENAI_API_KEY: "<YOUR_OPENAI_API_KEY>"
+
+config:
+  ANOMALY_THRESHOLD: "0.10"
+  SLACK_CHANNEL: "#rag-reports"
+
+ui:
+  enabled: true
+  port: 8501

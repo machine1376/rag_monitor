@@ -1,0 +1,114 @@
+name: Helm CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+env:
+  IMAGE_REPO: ghcr.io/${{ github.repository }}
+  HELM_RELEASE: rag-monitor
+  HELM_CHART_PATH: ./helm
+  K8S_NAMESPACE: rag-monitor
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: "3.14.0"
+
+      - name: Helm lint
+        run: helm lint ./helm
+
+      - name: Setup Chart Testing
+        uses: helm/chart-testing-action@v2.6.1
+
+      - name: Run chart tests
+        run: ct lint --config ct.yaml
+
+      - name: Build & Push Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE_REPO }}:latest
+            ${{ env.IMAGE_REPO }}:${{ github.sha }}
+          outputs: type=registry
+
+      - name: Set image tag
+        run: |
+          echo "IMAGE_TAG=${{ github.sha }}" >> $GITHUB_ENV
+          echo "IMAGE_FULL=${{ env.IMAGE_REPO }}:${{ github.sha }}" >> $GITHUB_ENV
+
+  helm-deploy:
+    runs-on: ubuntu-latest
+    needs: lint-test-build
+    if: github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Verify required secrets
+        run: |
+          if [ -z "${{ secrets.KUBE_CONFIG_DATA }}" ]; then
+            echo "Error: KUBE_CONFIG_DATA secret is not set"
+            exit 1
+          fi
+          if [ -z "${{ secrets.SLACK_BOT_TOKEN }}" ]; then
+            echo "Error: SLACK_BOT_TOKEN secret is not set"
+            exit 1
+          fi
+          if [ -z "${{ secrets.WANDB_API_KEY }}" ]; then
+            echo "Error: WANDB_API_KEY secret is not set"
+            exit 1
+          fi
+          if [ -z "${{ secrets.OPENAI_API_KEY }}" ]; then
+            echo "Error: OPENAI_API_KEY secret is not set"
+            exit 1
+          fi
+          echo "All required secrets are available"
+
+      - name: Authenticate to Kubernetes
+        run: |
+          echo "$KUBE_CONFIG_DATA" | base64 --decode > $HOME/.kube/config
+          chmod 600 $HOME/.kube/config
+        env:
+          KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
+
+      - name: Ensure namespace exists
+        run: |
+          kubectl create namespace $K8S_NAMESPACE --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply RAG monitor secrets
+        run: |
+          kubectl -n $K8S_NAMESPACE create secret generic rag-monitor-secret \
+            --from-literal=SLACK_BOT_TOKEN="${{ secrets.SLACK_BOT_TOKEN }}" \
+            --from-literal=WANDB_API_KEY="${{ secrets.WANDB_API_KEY }}" \
+            --from-literal=OPENAI_API_KEY="${{ secrets.OPENAI_API_KEY }}" \
+            --from-literal=ANOMALY_THRESHOLD="${{ secrets.ANOMALY_THRESHOLD }}" \
+            --from-literal=SLACK_CHANNEL="${{ secrets.SLACK_CHANNEL }}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Helm upgrade/install
+        run: |
+          helm upgrade --install $HELM_RELEASE $HELM_CHART_PATH \
+            --namespace $K8S_NAMESPACE \
+            --create-namespace \
+            --wait \
+            --set image.repository="${{ env.IMAGE_REPO }}" \
+            --set image.tag="${{ github.sha }}" \
+            --set image.pullPolicy="IfNotPresent" \
+            --timeout 10m

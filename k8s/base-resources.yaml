@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-monitor
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-monitor-pvc
+  namespace: rag-monitor
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: rag-monitor-secret
+  namespace: rag-monitor
+type: Opaque
+stringData:
+  SLACK_BOT_TOKEN: "<YOUR_SLACK_BOT_TOKEN>"
+  WANDB_API_KEY: "<YOUR_WANDB_API_KEY>"
+  OPENAI_API_KEY: "<YOUR_OPENAI_API_KEY>"
+  ANOMALY_THRESHOLD: "0.10"
+  SLACK_CHANNEL: "#rag-reports"
